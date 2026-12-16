@@ -31,6 +31,7 @@
 #include <PubSubClient.h>
 #include <DHT.h>
 #include <Wire.h>
+#include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <Preferences.h>
@@ -43,13 +44,13 @@
 #include <BleLedControl.h>
 #include <RadarSensor.h>
 
-#define DHT_TYPE        DHT11
 
 // OLED SSD1306 128x64 I2C
 #define OLED_WIDTH      128
 #define OLED_HEIGHT     64
 #define OLED_RESET      -1
 #define OLED_I2C_FREQ   400000UL
+#define OLED_SPI_FREQ   8000000UL
 
 // ============================================================
 //  Configuratie MQTT — stocata in NVS, editabila din pagina web
@@ -416,10 +417,8 @@ bool saveMqttConfig(const String& broker, int port,
 // ============================================================
 WiFiWebManager   wifiManager("ESP32_HAKit", "12345678");
 DHT*             dht = nullptr;
-// Aceeasi frecventa in timpul si dupa transfer evita recrearea repetata a
-// handle-ului I2C in Arduino-ESP32 3.x.
-Adafruit_SSD1306 oled(OLED_WIDTH, OLED_HEIGHT, &Wire, OLED_RESET,
-                     OLED_I2C_FREQ, OLED_I2C_FREQ);
+// Creat in setup() pe I2C sau SPI, in functie de configuratia hardware.
+Adafruit_SSD1306* oled = nullptr;
 WiFiClient       wifiClient;
 PubSubClient     mqttClient(wifiClient);
 HardwareConfigStore hardwareStore;
@@ -853,8 +852,10 @@ void disableOled(const __FlashStringHelper* reason)
 
 void oledDrawStatus()
 {
-  if (!g_oledReady) return;
-  if (!isI2cDevicePresent(g_hardware.oledAddress))
+  if (!g_oledReady || oled == nullptr) return;
+  // Pe SPI nu exista ACK, deci prezenta display-ului nu poate fi verificata.
+  if (g_hardware.oledBus == OLED_BUS_I2C &&
+      !isI2cDevicePresent(g_hardware.oledAddress))
   {
     disableOled(F("display-ul nu mai raspunde pe magistrala I2C"));
     return;
@@ -870,64 +871,64 @@ void oledDrawStatus()
   relay  = g_relayActive;
   xSemaphoreGive(g_mutex);
 
-  oled.clearDisplay();
-  oled.setTextColor(SSD1306_WHITE);
-  oled.setTextSize(1);
+  oled->clearDisplay();
+  oled->setTextColor(SSD1306_WHITE);
+  oled->setTextSize(1);
 
   // Titlu
-  oled.setCursor(22, 0);
-  oled.print(F("ESP32 HA Kit"));
-  oled.drawLine(0, 9, OLED_WIDTH - 1, 9, SSD1306_WHITE);
+  oled->setCursor(22, 0);
+  oled->print(F("ESP32 HA Kit"));
+  oled->drawLine(0, 9, OLED_WIDTH - 1, 9, SSD1306_WHITE);
 
   // Temperatura
-  oled.setCursor(0, 13);
-  oled.print(F("Temp:  "));
-  if (!isnan(temp)) { oled.print(temp, 1); oled.print(F(" C")); }
-  else               oled.print(F("--.-"));
+  oled->setCursor(0, 13);
+  oled->print(F("Temp:  "));
+  if (!isnan(temp)) { oled->print(temp, 1); oled->print(F(" C")); }
+  else               oled->print(F("--.-"));
 
   // Umiditate
-  oled.setCursor(0, 24);
-  oled.print(F("Umid:  "));
-  if (!isnan(hum)) { oled.print(hum, 1); oled.print(F(" %")); }
-  else              oled.print(F("--.-"));
+  oled->setCursor(0, 24);
+  oled->print(F("Umid:  "));
+  if (!isnan(hum)) { oled->print(hum, 1); oled->print(F(" %")); }
+  else              oled->print(F("--.-"));
 
   // Miscare PIR
-  oled.setCursor(0, 35);
-  oled.print(F("Miscare: "));
+  oled->setCursor(0, 35);
+  oled->print(F("Miscare: "));
   if (motion)
   {
-    oled.fillRect(68, 33, 58, 11, SSD1306_WHITE);
-    oled.setTextColor(SSD1306_BLACK);
-    oled.setCursor(70, 35);
-    oled.print(F("DETECTAT"));
-    oled.setTextColor(SSD1306_WHITE);
+    oled->fillRect(68, 33, 58, 11, SSD1306_WHITE);
+    oled->setTextColor(SSD1306_BLACK);
+    oled->setCursor(70, 35);
+    oled->print(F("DETECTAT"));
+    oled->setTextColor(SSD1306_WHITE);
   }
   else
   {
-    oled.print(F("Nu"));
+    oled->print(F("Nu"));
   }
 
   // Releu
-  oled.setCursor(0, 46);
-  oled.print(F("Releu:   "));
-  oled.print(relay ? F("ON ") : F("OFF"));
+  oled->setCursor(0, 46);
+  oled->print(F("Releu:   "));
+  oled->print(relay ? F("ON ") : F("OFF"));
 
   // Bara status
-  oled.drawLine(0, 54, OLED_WIDTH - 1, 54, SSD1306_WHITE);
-  oled.setCursor(0, 56);
+  oled->drawLine(0, 54, OLED_WIDTH - 1, 54, SSD1306_WHITE);
+  oled->setCursor(0, 56);
   if (wifiManager.isConnected())
   {
     String ip = wifiManager.getIPAddress();
     int dot1  = ip.indexOf('.', ip.indexOf('.') + 1);
-    oled.print(ip.substring(dot1 + 1));         // ultimii 2 octeti
-    oled.print(g_mqttConnected ? F(" MQTT:OK") : F(" MQTT:--"));
+    oled->print(ip.substring(dot1 + 1));         // ultimii 2 octeti
+    oled->print(g_mqttConnected ? F(" MQTT:OK") : F(" MQTT:--"));
   }
   else
   {
-    oled.print(F("AP: ESP32_HAKit"));
+    oled->print(F("AP: ESP32_HAKit"));
   }
 
-  oled.display();
+  oled->display();
 }
 
 // ============================================================
@@ -1740,10 +1741,52 @@ void handleData(WebServer& server)
   json += g_mqttMaxAttempts;
   json += ",\"mqtt_retry_limit_reached\":";
   json += g_mqttRetryLimitReached ? "true" : "false";
+  // Configuratia curenta, pentru afisarea dinamica a Dashboard-ului.
+  const bool oledSpi = g_hardware.oledBus == OLED_BUS_SPI;
+  const bool oledConfigured = oledSpi
+    ? (g_hardware.spiSckPin != PIN_DISABLED && g_hardware.spiMosiPin != PIN_DISABLED &&
+       g_hardware.oledCsPin != PIN_DISABLED && g_hardware.oledDcPin != PIN_DISABLED)
+    : (g_hardware.sdaPin != PIN_DISABLED && g_hardware.sclPin != PIN_DISABLED);
+  json += ",\"dht_configured\":";
+  json += g_hardware.dhtPin != PIN_DISABLED ? "true" : "false";
+  json += ",\"dht_model\":";
+  json += g_hardware.dhtModel;
+  json += ",\"dht_pin\":";
+  json += g_hardware.dhtPin;
+  json += ",\"pir_pin\":";
+  json += g_hardware.pirPin;
+  json += ",\"relay_pin\":";
+  json += g_hardware.relayPin;
+  json += ",\"digital_input_pin\":";
+  json += g_hardware.digitalInputPin;
+  json += ",\"heartbeat_pin\":";
+  json += g_hardware.heartbeatPin;
+  json += ",\"oled_configured\":";
+  json += oledConfigured ? "true" : "false";
+  json += ",\"oled_bus\":";
+  json += oledSpi ? "\"spi\"" : "\"i2c\"";
+  const RadarSnapshot radar = radarSensorSnapshot();
+  json += ",\"radar_enabled\":";
+  json += radar.supported ? "true" : "false";
+  json += ",\"radar_connected\":";
+  json += radar.connected ? "true" : "false";
+  json += ",\"radar_presence\":";
+  json += radar.connected && radar.presence ? "true" : "false";
+  json += ",\"radar_moving\":";
+  json += radar.connected && radar.moving ? "true" : "false";
+  json += ",\"radar_stationary\":";
+  json += radar.connected && radar.stationary ? "true" : "false";
+  json += ",\"radar_distance_cm\":";
+  json += radar.connected && radar.presence ? String(radar.detectionDistanceCm) : "null";
+  json += ",\"radar_rx_pin\":";
+  json += radar.rxPin;
+  json += ",\"radar_tx_pin\":";
+  json += radar.txPin;
   json += ",\"uptime_ms\":";
   json += String(millis());
   json += "}";
 
+  server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", json);
 }
 
@@ -2320,6 +2363,66 @@ void handleHardwareConfigPost(WebServer& server)
   int oledAddress = server.hasArg("oled_address") ? server.arg("oled_address").toInt() : 0x3C;
   config.oledAddress = static_cast<uint8_t>(oledAddress);
 
+  // Campuri OLED SPI: optionale in cerere, ca clientii vechi ai API-ului sa
+  // functioneze in continuare (valorile curente sunt pastrate).
+  if (server.hasArg("oled_bus"))
+  {
+    const String bus = server.arg("oled_bus");
+    if (bus != "0" && bus != "1")
+    {
+      server.send(400, "application/json", "{\"ok\":false,\"error\":\"oled_bus invalid\"}");
+      return;
+    }
+    config.oledBus = bus == "1" ? OLED_BUS_SPI : OLED_BUS_I2C;
+  }
+  struct { const char* arg; int8_t* field; } spiPins[] = {
+    {"spi_sck_pin", &config.spiSckPin},
+    {"spi_mosi_pin", &config.spiMosiPin},
+    {"oled_cs_pin", &config.oledCsPin},
+    {"oled_dc_pin", &config.oledDcPin},
+    {"oled_rst_pin", &config.oledRstPin},
+    {"radar_rx_pin", &config.radarRxPin},
+    {"radar_tx_pin", &config.radarTxPin},
+  };
+  if (server.hasArg("dht_model"))
+  {
+    const String model = server.arg("dht_model");
+    if (model != "11" && model != "22")
+    {
+      server.send(400, "application/json", "{\"ok\":false,\"error\":\"dht_model invalid\"}");
+      return;
+    }
+    config.dhtModel = static_cast<uint8_t>(model.toInt());
+  }
+  if (server.hasArg("radar_enabled"))
+    config.radarEnabled = server.arg("radar_enabled") == "1" ||
+                          server.arg("radar_enabled") == "true";
+  if (server.hasArg("radar_baud"))
+  {
+    const String baud = server.arg("radar_baud");
+    for (size_t i = 0; i < baud.length(); ++i)
+    {
+      if (!isDigit(baud[i]))
+      {
+        server.send(400, "application/json", "{\"ok\":false,\"error\":\"radar_baud invalid\"}");
+        return;
+      }
+    }
+    config.radarBaud = static_cast<uint32_t>(strtoul(baud.c_str(), nullptr, 10));
+  }
+  for (const auto& spiPin : spiPins)
+  {
+    if (!server.hasArg(spiPin.arg)) continue;
+    const int pin = parsePinArgument(server, spiPin.arg, ok);
+    if (!ok)
+    {
+      server.send(400, "application/json",
+                  String(F("{\"ok\":false,\"error\":\"")) + spiPin.arg + F(" invalid\"}"));
+      return;
+    }
+    *spiPin.field = static_cast<int8_t>(pin);
+  }
+
   String error;
   if (!validateHardwareConfig(config, error))
   {
@@ -2414,17 +2517,40 @@ void setup()
   // DHT11
   if (g_hardware.dhtPin != PIN_DISABLED)
   {
-    dht = new DHT(g_hardware.dhtPin, DHT_TYPE);
+    dht = new DHT(g_hardware.dhtPin,
+                  g_hardware.dhtModel == DHT_MODEL_22 ? DHT22 : DHT11);
     dht->begin();
-    serialLog.println("[DHT11] Initializat pe GPIO" + String(g_hardware.dhtPin));
+    serialLog.printf("[DHT%u] Initializat pe GPIO%d\n",
+                     static_cast<unsigned>(g_hardware.dhtModel), g_hardware.dhtPin);
   }
   else
   {
-    serialLog.println("[DHT11] Dezactivat");
+    serialLog.println("[DHT] Dezactivat");
   }
 
-  // OLED SSD1306 (Wire este folosit doar din loop)
-  if (g_hardware.sdaPin != PIN_DISABLED && g_hardware.sclPin != PIN_DISABLED)
+  // OLED SSD1306 pe I2C sau SPI (display-ul este folosit doar din loop)
+  if (g_hardware.oledBus == OLED_BUS_SPI)
+  {
+    if (g_hardware.spiSckPin != PIN_DISABLED && g_hardware.spiMosiPin != PIN_DISABLED &&
+        g_hardware.oledCsPin != PIN_DISABLED && g_hardware.oledDcPin != PIN_DISABLED)
+    {
+      // Pinii sunt rutati prin matricea GPIO; MISO nu este necesar.
+      // CS este comandat de biblioteca, deci nu se trimite la SPI.begin().
+      SPI.begin(g_hardware.spiSckPin, -1, g_hardware.spiMosiPin, -1);
+      oled = new Adafruit_SSD1306(OLED_WIDTH, OLED_HEIGHT, &SPI,
+                                  g_hardware.oledDcPin, g_hardware.oledRstPin,
+                                  g_hardware.oledCsPin, OLED_SPI_FREQ);
+      // periphBegin=false: altfel biblioteca apeleaza SPI.begin() cu pinii impliciti.
+      g_oledReady = oled->begin(SSD1306_SWITCHCAPVCC, 0, true, false);
+      if (!g_oledReady)
+        disableOled(F("initializarea SSD1306 pe SPI a esuat (memorie insuficienta?)"));
+    }
+    else
+    {
+      serialLog.println("[OLED] Dezactivat (SPI neconfigurat)");
+    }
+  }
+  else if (g_hardware.sdaPin != PIN_DISABLED && g_hardware.sclPin != PIN_DISABLED)
   {
     Wire.setTimeOut(25);
     bool wireReady = Wire.begin(g_hardware.sdaPin, g_hardware.sclPin, OLED_I2C_FREQ);
@@ -2438,32 +2564,39 @@ void setup()
     }
     else
     {
+      // Aceeasi frecventa in timpul si dupa transfer evita recrearea repetata a
+      // handle-ului I2C in Arduino-ESP32 3.x.
+      oled = new Adafruit_SSD1306(OLED_WIDTH, OLED_HEIGHT, &Wire, OLED_RESET,
+                                  OLED_I2C_FREQ, OLED_I2C_FREQ);
       // Wire a fost deja initializat cu pinii configurati; periphBegin=false.
-      g_oledReady = oled.begin(SSD1306_SWITCHCAPVCC, g_hardware.oledAddress,
-                               true, false);
-    }
-
-    if (!g_oledReady && !g_oledFailureReported)
-    {
-      disableOled(F("initializarea controlerului SSD1306 a esuat"));
-    }
-    else if (g_oledReady)
-    {
-      oled.clearDisplay();
-      oled.setTextSize(1);
-      oled.setTextColor(SSD1306_WHITE);
-      oled.setCursor(16, 20);
-      oled.print(F("ESP32 HA Kit"));
-      oled.setCursor(10, 35);
-      oled.print(F("Initializing..."));
-      oled.display();
-      serialLog.printf("[OLED] Initializat (0x%02X, SDA=GPIO%d, SCL=GPIO%d)\n",
-                       g_hardware.oledAddress, g_hardware.sdaPin, g_hardware.sclPin);
+      g_oledReady = oled->begin(SSD1306_SWITCHCAPVCC, g_hardware.oledAddress,
+                                true, false);
+      if (!g_oledReady)
+        disableOled(F("initializarea controlerului SSD1306 a esuat"));
     }
   }
   else
   {
     serialLog.println("[OLED] Dezactivat");
+  }
+
+  if (g_oledReady)
+  {
+    oled->clearDisplay();
+    oled->setTextSize(1);
+    oled->setTextColor(SSD1306_WHITE);
+    oled->setCursor(16, 20);
+    oled->print(F("ESP32 HA Kit"));
+    oled->setCursor(10, 35);
+    oled->print(F("Initializing..."));
+    oled->display();
+    if (g_hardware.oledBus == OLED_BUS_SPI)
+      serialLog.printf("[OLED] Initializat pe SPI (SCK=GPIO%d, MOSI=GPIO%d, CS=GPIO%d, DC=GPIO%d, RST=%d)\n",
+                       g_hardware.spiSckPin, g_hardware.spiMosiPin, g_hardware.oledCsPin,
+                       g_hardware.oledDcPin, g_hardware.oledRstPin);
+    else
+      serialLog.printf("[OLED] Initializat pe I2C (0x%02X, SDA=GPIO%d, SCL=GPIO%d)\n",
+                       g_hardware.oledAddress, g_hardware.sdaPin, g_hardware.sclPin);
   }
 
   g_spiffsReady = SPIFFS.begin(true);
@@ -2482,7 +2615,8 @@ void setup()
   // WiFiWebManager
   wifiManager.begin();
 
-  radarSensorBegin();
+  radarSensorBegin(g_hardware.radarEnabled, g_hardware.radarRxPin,
+                   g_hardware.radarTxPin, g_hardware.radarBaud);
 
   // Pastreaza dashboard-ul accesibil chiar daca DHCP schimba adresa IP.
   g_mdnsReady = MDNS.begin("esp32-ha-kit");
@@ -2550,6 +2684,10 @@ void setup()
                    g_hardware.dhtPin, g_hardware.pirPin, g_hardware.relayPin,
                    g_hardware.digitalInputPin, g_hardware.heartbeatPin,
                    g_hardware.sdaPin, g_hardware.sclPin);
+  if (g_hardware.oledBus == OLED_BUS_SPI)
+    serialLog.printf("[Pini] OLED SPI: SCK=%d MOSI=%d CS=%d DC=%d RST=%d\n",
+                     g_hardware.spiSckPin, g_hardware.spiMosiPin, g_hardware.oledCsPin,
+                     g_hardware.oledDcPin, g_hardware.oledRstPin);
   serialLog.println("=========================================\n");
 }
 

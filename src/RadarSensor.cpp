@@ -1,19 +1,10 @@
 #include <RadarSensor.h>
 
-#include <SerialLog.h>
-
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
 #include <HardwareSerial.h>
 #include <MyLD2410.h>
-#endif
+#include <SerialLog.h>
 
 namespace {
-
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-constexpr bool RADAR_SUPPORTED = true;
-constexpr int8_t RADAR_RX_PIN = 18;  // LD2410C TX -> ESP32 RX
-constexpr int8_t RADAR_TX_PIN = 17;  // LD2410C RX -> ESP32 TX
-constexpr uint32_t RADAR_BAUD_RATE = 256000;
 
 class CountingStream : public Stream {
 public:
@@ -49,50 +40,47 @@ private:
   uint32_t _lastByteMs = 0;
 };
 
+// UART1 exista pe toate tintele ESP32; pinii sunt rutati prin matricea GPIO.
 HardwareSerial radarSerial(1);
 CountingStream radarStream(radarSerial);
 MyLD2410 radar(radarStream, false);
 bool radarStarted = false;
 uint32_t lastValidFrameMs = 0;
 RadarSnapshot latest = {
-  true, false, false, false, false,
-  0, 0, 0, 0, 0, UINT32_MAX,
-  RADAR_RX_PIN, RADAR_TX_PIN, RADAR_BAUD_RATE,
-  0, UINT32_MAX, false
-};
-#else
-constexpr bool RADAR_SUPPORTED = false;
-RadarSnapshot latest = {
   false, false, false, false, false,
   0, 0, 0, 0, 0, UINT32_MAX,
   -1, -1, 0, 0, UINT32_MAX, false
 };
-#endif
 
 }  // namespace
 
-void radarSensorBegin()
+void radarSensorBegin(bool enabled, int8_t rxPin, int8_t txPin, uint32_t baudRate)
 {
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  if (!enabled || rxPin < 0)
+  {
+    serialLog.println("[LD2410C] Dezactivat (neconfigurat)");
+    return;
+  }
+
+  latest.supported = true;
+  latest.rxPin = rxPin;
+  latest.txPin = txPin;
+  latest.baudRate = baudRate;
+
   radarSerial.setRxBufferSize(512);
-  radarSerial.begin(RADAR_BAUD_RATE, SERIAL_8N1,
-                    RADAR_RX_PIN, RADAR_TX_PIN);
+  radarSerial.begin(baudRate, SERIAL_8N1, rxPin, txPin);
   radarStarted = true;
-  serialLog.printf("[LD2410C] MyLD2410: RX=GPIO%d TX=GPIO%d, %lu baud\n",
-                   RADAR_RX_PIN, RADAR_TX_PIN,
-                   static_cast<unsigned long>(RADAR_BAUD_RATE));
-  if (radar.begin())
+  serialLog.printf("[LD2410C] MyLD2410: RX=GPIO%d TX=%d, %lu baud\n",
+                   rxPin, txPin, static_cast<unsigned long>(baudRate));
+  // Fara TX radarul nu poate primi comenzi; cadrele de date sunt totusi citite.
+  if (txPin >= 0 && radar.begin())
     serialLog.println("[LD2410C] Senzor detectat de MyLD2410");
   else
     serialLog.println("[LD2410C] Fara raspuns initial; ascultarea UART continua");
-#else
-  serialLog.println("[LD2410C] UART disponibil momentan doar in profilul ESP32-S3");
-#endif
 }
 
 void radarSensorPoll()
 {
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
   if (!radarStarted) return;
 
   const uint32_t now = millis();
@@ -116,11 +104,9 @@ void radarSensorPoll()
   const uint32_t lastByteMs = radarStream.lastByteMs();
   latest.lastByteAgeMs = lastByteMs == 0 ? UINT32_MAX : now - lastByteMs;
   latest.baudScanning = false;
-#endif
 }
 
 RadarSnapshot radarSensorSnapshot()
 {
-  (void)RADAR_SUPPORTED;
   return latest;
 }

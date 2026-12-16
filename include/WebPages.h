@@ -46,6 +46,13 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
 @keyframes pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,255,255,.4)}50%{transform:scale(1.08);box-shadow:0 0 0 10px rgba(255,255,255,0)}}
 /* Relay card */
 .card-relay{background:linear-gradient(135deg,#8b5cf6,#6d28d9)}
+.card-input{background:linear-gradient(135deg,#64748b,#475569);transition:background .3s}
+.card-input.active{background:linear-gradient(135deg,#f59e0b,#d97706)}
+.card-radar{background:linear-gradient(135deg,#0f766e,#134e4a);transition:background .3s}
+.card-radar.active{background:linear-gradient(135deg,#e11d48,#9f1239)}
+.card-radar.offline{background:linear-gradient(135deg,#64748b,#334155)}
+.card-note{font-size:.8em;opacity:.85;margin-top:6px}
+.card-link{margin-top:10px;padding:6px 14px;border:1px solid rgba(255,255,255,.6);border-radius:8px;background:rgba(255,255,255,.12);color:#fff;font-weight:600;cursor:pointer}
 .relay-state{font-size:2em;font-weight:700;margin:8px 0}
 .relay-btns{display:flex;gap:8px;margin-top:10px;justify-content:center}
 .relay-btns button{padding:7px 18px;border:2px solid rgba(255,255,255,.6);background:rgba(255,255,255,.15);color:#fff;border-radius:6px;font-weight:700;cursor:pointer;transition:background .2s}
@@ -77,6 +84,7 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
 .btn{padding:11px 22px;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:.95em;flex:1}
 .btn-primary{background:#3b82f6;color:#fff}
 .btn-danger{background:#ef4444;color:#fff}
+.btn-secondary{background:#e0f2fe;color:#075985;border:1px solid #7dd3fc}
 .msg-box{padding:10px;border-radius:8px;text-align:center;margin-top:12px;display:none;font-weight:600}
 /* Board info */
 .bi-section{border-radius:12px;padding:18px;color:#fff;margin-bottom:14px}
@@ -122,6 +130,10 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
 /* Hardware */
 .hw-summary{background:#eef2ff;color:#3730a3;padding:12px 16px;border-radius:8px;margin-bottom:18px;font-weight:600}
 .hw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.hw-section{margin:22px 0 12px;color:#1e293b;font-size:1.02em;padding-bottom:6px;border-bottom:1px solid #e2e8f0}
+.hw-hint{display:block;margin-top:5px;color:#0369a1;font-size:.8em;line-height:1.35}
+.hw-spi-help{align-self:end}
+.hw-spi-help .btn{width:100%}
 .hw-check{display:flex;align-items:center;gap:9px;padding:11px 0;color:#1e293b;font-weight:600}
 .gpio-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:12px}
 .gpio-item{padding:9px;border-radius:7px;background:#f1f5f9;color:#334155;font-size:.82em}
@@ -187,7 +199,7 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
 <body>
 <div class="container">
   <h1>&#127968; ESP32 HA Kit</h1>
-  <p class="subtitle">MQTT &bull; Home Assistant &bull; DHT11 &bull; PIR &bull; Releu &bull; OLED</p>
+  <p class="subtitle" id="subtitleText">MQTT &bull; Home Assistant</p>
   <div class="language-control">
     <label for="uiLanguage">Limba interfeței</label>
     <select id="uiLanguage" onchange="saveUiLanguage(this.value)">
@@ -198,7 +210,8 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
 
   <div class="tabs">
     <button class="tab-btn active" onclick="showTab('monitor',this)">&#128202; Dashboard</button>
-    <button class="tab-btn" onclick="showTab('radar',this)">&#128225; Radar LD2410C</button>
+    <button class="tab-btn" onclick="showTab('sensors',this)">&#127899; Config HW</button>
+    <button class="tab-btn" id="radarTabButton" style="display:none" onclick="showTab('radar',this)">&#128225; Radar LD2410C</button>
     <button class="tab-btn" onclick="showTab('mqtt',this)">&#128268; MQTT</button>
     <button class="tab-btn" onclick="showTab('wifi',this)">&#128225; WiFi</button>
     <button class="tab-btn" id="communicationTabButton" style="display:none"
@@ -218,14 +231,16 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
       <div class="card card-temp" id="tempCard" style="display:none">
         <div class="card-label">Temperatura</div>
         <div class="card-value" id="tempVal">--</div>
-        <div class="card-unit">&deg;C &nbsp;|&nbsp; DHT11</div>
+        <div class="card-unit">&deg;C &nbsp;|&nbsp; <span id="tempModel">DHT11</span> &bull; <span id="tempPin">GPIO--</span></div>
+        <div class="card-note" id="tempNote"></div>
       </div>
 
       <!-- Humidity -->
       <div class="card card-hum" id="humCard" style="display:none">
         <div class="card-label">Umiditate</div>
         <div class="card-value" id="humVal">--</div>
-        <div class="card-unit">% &nbsp;|&nbsp; DHT11</div>
+        <div class="card-unit">% &nbsp;|&nbsp; <span id="humModel">DHT11</span> &bull; <span id="humPin">GPIO--</span></div>
+        <div class="card-note" id="humNote"></div>
       </div>
 
       <!-- Motion -->
@@ -234,6 +249,22 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
         <div class="motion-circle" id="motionCircle">&#10003;</div>
         <div id="motionText" style="font-size:1.1em;font-weight:700">Fara miscare</div>
         <div style="font-size:.8em;opacity:.8;margin-top:4px">HC-SR501 &bull; <span id="dashPirPin">GPIO--</span></div>
+      </div>
+
+      <!-- LD2410C radar -->
+      <div class="card card-radar" id="radarCard" style="display:none">
+        <div class="card-label">Radar LD2410C</div>
+        <div class="relay-state" id="radarCardState">--</div>
+        <div class="card-note" id="radarCardDetail">--</div>
+        <div style="font-size:.8em;opacity:.8;margin-top:4px">UART &bull; RX <span id="radarCardRx">GPIO--</span></div>
+        <button class="card-link" onclick="showTab('radar', document.getElementById('radarTabButton'))">Detalii radar</button>
+      </div>
+
+      <!-- Digital input -->
+      <div class="card card-input" id="inputCard" style="display:none">
+        <div class="card-label">Buton / intrare digitala</div>
+        <div class="relay-state" id="inputState">--</div>
+        <div style="font-size:.8em;opacity:.8;margin-top:4px"><span id="dashInputPin">GPIO--</span></div>
       </div>
 
       <!-- Relay -->
@@ -307,10 +338,13 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
     <div class="info-box" id="hardwareInfo">
       <strong>&#128268; Cablaj hardware:</strong>
       <ul>
-        <li id="wireDhtRow" style="display:none">DHT11 DATA &rarr; <span id="wireDht">neconfigurat</span> &nbsp;|&nbsp; VCC=3.3V, GND=GND</li>
+        <li id="wireDhtRow" style="display:none"><span id="wireDhtModel">DHT11</span> DATA &rarr; <span id="wireDht">neconfigurat</span> &nbsp;|&nbsp; VCC=3.3V, GND=GND</li>
         <li id="wirePirRow" style="display:none">PIR HC-SR501 OUT &rarr; <span id="wirePir">neconfigurat</span></li>
+        <li id="wireInputRow" style="display:none">Buton / intrare digitala &rarr; <span id="wireInput">neconfigurat</span></li>
+        <li id="wireRadarRow" style="display:none">LD2410C: TX radar &rarr; <span id="wireRadarRx">neconfigurat</span> &nbsp;|&nbsp; RX radar &rarr; <span id="wireRadarTx">neconfigurat</span> &nbsp;|&nbsp; VCC=5V</li>
         <li id="wireRelayRow" style="display:none">Releu SSR IN &rarr; <span id="wireRelay">neconfigurat</span></li>
-        <li id="wireOledRow" style="display:none">OLED SSD1306 SDA &rarr; <span id="wireSda">neconfigurat</span> &nbsp;|&nbsp; SCL &rarr; <span id="wireScl">neconfigurat</span></li>
+        <li id="wireOledRow" style="display:none">OLED SSD1306 SDA &rarr; <span id="wireSda">neconfigurat</span> &nbsp;|&nbsp; SCL &rarr; <span id="wireScl">neconfigurat</span> <span class="wire-status"></span></li>
+        <li id="wireOledSpiRow" style="display:none">OLED SSD1306 SPI: D0/SCK &rarr; <span id="wireSpiSck">neconfigurat</span> &nbsp;|&nbsp; D1/MOSI &rarr; <span id="wireSpiMosi">neconfigurat</span> &nbsp;|&nbsp; CS &rarr; <span id="wireOledCs">neconfigurat</span> &nbsp;|&nbsp; DC &rarr; <span id="wireOledDc">neconfigurat</span> &nbsp;|&nbsp; RES &rarr; <span id="wireOledRst">neconfigurat</span> <span class="wire-status"></span></li>
         <li id="wireHeartbeatRow" style="display:none">LED Heartbeat &rarr; <span id="wireHeartbeat">neconfigurat</span></li>
         <li id="noExternalHardware">Niciun periferic extern detectat sau configurat.</li>
         <li>MQTT publish la fiecare 30s sau la detectie miscare</li>
@@ -369,9 +403,9 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
           </div>
         </div>
         <div class="info-box radar-note">
-          <strong>Cablaj UART:</strong> TX radar &rarr; GPIO18, RX radar &rarr; GPIO17,
+          <strong>Cablaj UART:</strong> TX radar &rarr; <span id="radarNoteRx">--</span>, RX radar &rarr; <span id="radarNoteTx">--</span>,
           OUT radar &rarr; <span id="radarOutPin">GPIO5</span>, VCC &rarr; 5V si GND comun.
-          UART: 256000 baud. Driver: MyLD2410 1.2.8.<br>
+          UART: <span id="radarNoteBaud">256000</span> baud. Driver: MyLD2410 1.2.8.<br>
           Cercul arata distanta fata de senzor. LD2410C nu transmite unghiul sau pozitia
           stanga/dreapta; marcajele sunt afisate pe axa centrala.
         </div>
@@ -583,27 +617,22 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
     </div>
   </div>
 
-  <!-- HARDWARE TAB -->
-  <div id="hardware-tab" class="tab">
-    <div class="hw-summary" id="hwSummary">Se citeste configuratia hardware...</div>
+  <!-- SENSORS TAB -->
+  <div id="sensors-tab" class="tab">
     <p style="margin-bottom:16px;color:#64748b;font-size:.9em">
       Selecteaza GPIO pentru fiecare functie. Optiunea <strong>Dezactivat</strong> marcheaza
       perifericul ca neconfigurat. Modificarile sunt validate, salvate in NVS si aplicate dupa restart.
     </p>
 
+    <h3 class="hw-section">Senzori</h3>
     <div class="hw-grid">
-      <div class="form-group"><label class="form-label">DHT11 DATA</label><select id="hwDht" class="form-input"></select></div>
-      <div class="form-group"><label class="form-label">PIR OUT</label><select id="hwPir" class="form-input"></select></div>
-      <div class="form-group"><label class="form-label">Releu IN</label><select id="hwRelay" class="form-input"></select></div>
-      <div class="form-group"><label class="form-label">Buton / intrare digitala</label><select id="hwDigitalInput" class="form-input"></select></div>
-      <div class="form-group"><label class="form-label">LED heartbeat</label><select id="hwHeartbeat" class="form-input"></select></div>
-      <div class="form-group"><label class="form-label">OLED SDA</label><select id="hwSda" class="form-input"></select></div>
-      <div class="form-group"><label class="form-label">OLED SCL</label><select id="hwScl" class="form-input"></select></div>
       <div class="form-group">
-        <label class="form-label">Adresa OLED</label>
-        <select id="hwOledAddress" class="form-input"><option value="60">0x3C</option><option value="61">0x3D</option></select>
+        <label class="form-label">Model DHT</label>
+        <select id="hwDhtModel" class="form-input"><option value="11">DHT11</option><option value="22">DHT22 / AM2302</option></select>
       </div>
-      <label class="hw-check"><input type="checkbox" id="hwRelayLow"> Releu activ pe LOW</label>
+      <div class="form-group"><label class="form-label">DHT DATA</label><select id="hwDht" class="form-input"></select></div>
+      <div class="form-group"><label class="form-label">PIR OUT</label><select id="hwPir" class="form-input"></select></div>
+      <div class="form-group"><label class="form-label">Buton / intrare digitala</label><select id="hwDigitalInput" class="form-input"></select></div>
       <div class="form-group">
         <label class="form-label">Mod intrare digitala</label>
         <select id="hwDigitalInputMode" class="form-input">
@@ -615,11 +644,73 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
       <label class="hw-check"><input type="checkbox" id="hwDigitalInputLow"> Buton activ pe LOW</label>
     </div>
 
+    <h3 class="hw-section">Radar LD2410C</h3>
+    <div class="hw-grid">
+      <label class="hw-check"><input type="checkbox" id="hwRadarEnabled"> Radar LD2410C conectat</label>
+      <div class="form-group hw-radar"><label class="form-label">RX ESP32 (TX radar)</label><select id="hwRadarRx" class="form-input"></select></div>
+      <div class="form-group hw-radar"><label class="form-label">TX ESP32 (RX radar, optional)</label><select id="hwRadarTx" class="form-input"></select></div>
+      <div class="form-group hw-radar">
+        <label class="form-label">Viteza UART</label>
+        <select id="hwRadarBaud" class="form-input">
+          <option value="256000">256000 (implicit)</option>
+          <option value="460800">460800</option>
+          <option value="230400">230400</option>
+          <option value="115200">115200</option>
+          <option value="57600">57600</option>
+          <option value="38400">38400</option>
+          <option value="19200">19200</option>
+          <option value="9600">9600</option>
+        </select>
+      </div>
+    </div>
+
+    <h3 class="hw-section">Releu</h3>
+    <div class="hw-grid">
+      <div class="form-group"><label class="form-label">Releu IN</label><select id="hwRelay" class="form-input"></select></div>
+      <label class="hw-check"><input type="checkbox" id="hwRelayLow"> Releu activ pe LOW</label>
+    </div>
+
+    <h3 class="hw-section">Display OLED SSD1306</h3>
+    <div class="hw-grid">
+      <div class="form-group">
+        <label class="form-label">Interfata OLED</label>
+        <select id="hwOledBus" class="form-input"><option value="0">I2C</option><option value="1">SPI</option></select>
+      </div>
+      <div class="form-group hw-i2c"><label class="form-label">OLED SDA</label><select id="hwSda" class="form-input"></select></div>
+      <div class="form-group hw-i2c"><label class="form-label">OLED SCL</label><select id="hwScl" class="form-input"></select></div>
+      <div class="form-group hw-i2c" id="hwOledAddressGroup">
+        <label class="form-label">Adresa OLED</label>
+        <select id="hwOledAddress" class="form-input"><option value="60">0x3C</option><option value="61">0x3D</option></select>
+      </div>
+      <div class="form-group hw-spi"><label class="form-label">OLED SPI SCK (D0)</label><select id="hwSpiSck" class="form-input"></select><small class="hw-hint" id="hwSpiSckHint"></small></div>
+      <div class="form-group hw-spi"><label class="form-label">OLED SPI MOSI (D1)</label><select id="hwSpiMosi" class="form-input"></select><small class="hw-hint" id="hwSpiMosiHint"></small></div>
+      <div class="form-group hw-spi"><label class="form-label">OLED CS</label><select id="hwOledCs" class="form-input"></select><small class="hw-hint" id="hwOledCsHint"></small></div>
+      <div class="form-group hw-spi"><label class="form-label">OLED DC</label><select id="hwOledDc" class="form-input"></select><small class="hw-hint" id="hwOledDcHint"></small></div>
+      <div class="form-group hw-spi"><label class="form-label">OLED RES (optional)</label><select id="hwOledRst" class="form-input"></select><small class="hw-hint" id="hwOledRstHint"></small></div>
+      <div class="form-group hw-spi hw-spi-help">
+        <button type="button" class="btn btn-secondary" onclick="applySpiSuggestions()">&#10024; Completeaza pinii recomandati</button>
+        <small class="hw-hint">SPI poate folosi orice GPIO de iesire prin matricea GPIO. Pinii marcati <strong>SPI nativ</strong> sunt varianta ideala; DC si RES pot fi orice GPIO liber.</small>
+      </div>
+    </div>
+
+    <h3 class="hw-section">Altele</h3>
+    <div class="hw-grid">
+      <div class="form-group"><label class="form-label">LED heartbeat</label><select id="hwHeartbeat" class="form-input"></select></div>
+    </div>
+
     <div class="btn-row">
       <button class="btn btn-primary" onclick="saveHardware()">&#128190; Salveaza si reporneste</button>
       <button class="btn btn-danger" style="flex:0 0 auto" onclick="resetHardware()">Valori implicite</button>
     </div>
     <div class="msg-box" id="hwMsg"></div>
+  </div>
+
+  <!-- HARDWARE TAB -->
+  <div id="hardware-tab" class="tab">
+    <div class="hw-summary" id="hwSummary">Se citeste configuratia hardware...</div>
+    <p style="margin-bottom:16px;color:#64748b;font-size:.9em">
+      Pinii senzorilor, releului si display-ului se configureaza in tabul Config HW.
+    </p>
 
     <div class="pinout-wrap">
       <div class="pinout-title" id="pinoutTitle">Dispunere pini</div>
@@ -771,7 +862,7 @@ h1{text-align:center;color:#1e40af;font-size:2em;margin-bottom:4px}
     </div>
   </div>
 
-  <div class="footer">ESP32 MQTT Home Assistant DIY Kit &bull; OLED + DHT11 + PIR + SSR Relay<br>&copy; Automatic House Systems</div>
+  <div class="footer">ESP32 MQTT Home Assistant DIY Kit<span id="footerHardware"></span><br>&copy; Automatic House Systems</div>
 </div>
 
 <script>
@@ -891,6 +982,22 @@ var englishText = {
   'marcheaza perifericul ca neconfigurat. Modificarile sunt validate, salvate in NVS si aplicate dupa restart.':'option marks the peripheral as not configured. Changes are validated, stored in NVS and applied after restart.',
   'Releu IN':'Relay IN',
   'Adresa OLED':'OLED address',
+  'Interfata OLED':'OLED interface',
+  'Senzori':'Sensors',
+  'Detalii radar':'Radar details',
+  'Completeaza pinii recomandati':'Fill in recommended pins',
+  'Buton / intrare digitala':'Button / digital input',
+  'Releu':'Relay',
+  'Altele':'Other',
+  'Model DHT':'DHT model',
+  'Display OLED SSD1306':'SSD1306 OLED display',
+  'Radar LD2410C conectat':'LD2410C radar connected',
+  'RX ESP32 (TX radar)':'ESP32 RX (radar TX)',
+  'TX ESP32 (RX radar, optional)':'ESP32 TX (radar RX, optional)',
+  'Viteza UART':'UART speed',
+  '256000 (implicit)':'256000 (default)',
+  'Pinii senzorilor, releului si display-ului se configureaza in tabul Config HW.':'Sensor, relay and display pins are configured in the Config HW tab.',
+  'OLED RES (optional)':'OLED RES (optional)',
   'Releu activ pe LOW':'Relay active on LOW',
   'Salveaza si reporneste':'Save and restart',
   'Valori implicite':'Default values',
@@ -1002,7 +1109,7 @@ function showTab(name, btn) {
   if (name === 'wifi')  loadWifiStatus();
   if (name === 'mqtt')  loadMqttCfg();
   if (name === 'communication') loadCommunicationConfig();
-  if (name === 'hardware') loadHardwareCfg();
+  if (name === 'hardware' || name === 'sensors') loadHardwareCfg();
   if (name === 'files') loadSpiffsFiles();
   radarTabActive = name === 'radar';
   if (radarTabActive) loadRadarData();
@@ -1011,22 +1118,106 @@ function showTab(name, btn) {
 }
 
 // ---- Dashboard ----
+function showEl(id, visible, display) {
+  document.getElementById(id).style.display = visible ? (display || 'block') : 'none';
+}
+
+function setText(id, text) {
+  document.getElementById(id).textContent = text;
+}
+
+// Afiseaza pe Dashboard doar perifericele configurate in tabul Config HW.
+function renderDashboardConfig(d) {
+  var dhtName = 'DHT' + (d.dht_model || 11);
+  var pir = Number(d.pir_pin) >= 0;
+  var relay = Number(d.relay_pin) >= 0;
+  var input = Number(d.digital_input_pin) >= 0;
+  var heartbeat = Number(d.heartbeat_pin) >= 0;
+  var oledSpi = d.oled_bus === 'spi';
+
+  showEl('tempCard', d.dht_configured);
+  showEl('humCard', d.dht_configured);
+  showEl('motionCard', pir);
+  showEl('radarCard', d.radar_enabled);
+  showEl('inputCard', input);
+  showEl('relayCard', relay);
+
+  ['tempModel', 'humModel', 'wireDhtModel'].forEach(function(id) { setText(id, dhtName); });
+  setText('tempPin', gpioLabel(d.dht_pin));
+  setText('humPin', gpioLabel(d.dht_pin));
+  var dhtNote = d.dht_configured && !d.dht_available
+    ? tr('Fara citire - verifica cablajul', 'No reading - check the wiring') : '';
+  setText('tempNote', dhtNote);
+  setText('humNote', dhtNote);
+
+  setText('dashPirPin', gpioLabel(d.pir_pin));
+  setText('dashRelayPin', gpioLabel(d.relay_pin));
+  setText('dashInputPin', gpioLabel(d.digital_input_pin));
+
+  var inputCard = document.getElementById('inputCard');
+  inputCard.classList.toggle('active', d.digital_input === true);
+  setText('inputState', d.digital_input === null ? '--'
+    : d.digital_input ? tr('ACTIV', 'ACTIVE') : tr('INACTIV', 'INACTIVE'));
+
+  var radarCard = document.getElementById('radarCard');
+  radarCard.classList.toggle('offline', !d.radar_connected);
+  radarCard.classList.toggle('active', !!d.radar_presence);
+  setText('radarCardRx', gpioLabel(d.radar_rx_pin));
+  if (!d.radar_connected) {
+    setText('radarCardState', tr('DECONECTAT', 'DISCONNECTED'));
+    setText('radarCardDetail', tr('Niciun cadru UART valid', 'No valid UART frame'));
+  } else if (d.radar_presence) {
+    var kind = [];
+    if (d.radar_moving) kind.push(tr('in miscare', 'moving'));
+    if (d.radar_stationary) kind.push(tr('stationar', 'stationary'));
+    setText('radarCardState', tr('PREZENTA', 'PRESENCE'));
+    setText('radarCardDetail',
+      (d.radar_distance_cm !== null ? (Number(d.radar_distance_cm) / 100).toFixed(2) + ' m' : '--') +
+      (kind.length ? ' | ' + kind.join(', ') : ''));
+  } else {
+    setText('radarCardState', tr('LIBER', 'CLEAR'));
+    setText('radarCardDetail', tr('Nicio tinta detectata', 'No target detected'));
+  }
+
+  showEl('wireDhtRow', d.dht_configured, 'list-item');
+  showEl('wirePirRow', pir, 'list-item');
+  showEl('wireInputRow', input, 'list-item');
+  showEl('wireRadarRow', d.radar_enabled, 'list-item');
+  showEl('wireRelayRow', relay, 'list-item');
+  showEl('wireOledRow', d.oled_configured && !oledSpi, 'list-item');
+  showEl('wireOledSpiRow', d.oled_configured && oledSpi, 'list-item');
+  showEl('wireHeartbeatRow', heartbeat, 'list-item');
+  setText('wireDht', gpioLabel(d.dht_pin));
+  setText('wirePir', gpioLabel(d.pir_pin));
+  setText('wireInput', gpioLabel(d.digital_input_pin));
+  setText('wireRadarRx', gpioLabel(d.radar_rx_pin));
+  setText('wireRadarTx', gpioLabel(d.radar_tx_pin));
+  setText('wireRelay', gpioLabel(d.relay_pin));
+  setText('wireHeartbeat', gpioLabel(d.heartbeat_pin));
+  document.querySelectorAll('.wire-status').forEach(function(el) {
+    el.textContent = d.oled_available ? tr('(activ)', '(active)')
+                                      : tr('(nu raspunde)', '(not responding)');
+  });
+  showEl('noExternalHardware',
+    !(d.dht_configured || pir || input || d.radar_enabled || relay ||
+      d.oled_configured || heartbeat), 'list-item');
+
+  var parts = [];
+  if (d.dht_configured) parts.push(dhtName);
+  if (pir) parts.push('PIR');
+  if (d.radar_enabled) parts.push('LD2410C');
+  if (input) parts.push(tr('Buton', 'Button'));
+  if (relay) parts.push(tr('Releu', 'Relay'));
+  if (d.oled_configured) parts.push('OLED ' + (oledSpi ? 'SPI' : 'I2C'));
+  setText('subtitleText', ['MQTT', 'Home Assistant'].concat(parts).join(' \u2022 '));
+  setText('footerHardware', parts.length ? ' \u2022 ' + parts.join(' + ') : '');
+}
+
 function updateData() {
   fetch('/data')
     .then(r => r.json())
     .then(d => {
-      document.getElementById('tempCard').style.display = d.dht_available ? 'block' : 'none';
-      document.getElementById('humCard').style.display = d.dht_available ? 'block' : 'none';
-      document.getElementById('motionCard').style.display = d.pir_available ? 'block' : 'none';
-      document.getElementById('relayCard').style.display = d.relay_available ? 'block' : 'none';
-      document.getElementById('wireDhtRow').style.display = d.dht_available ? 'list-item' : 'none';
-      document.getElementById('wirePirRow').style.display = d.pir_available ? 'list-item' : 'none';
-      document.getElementById('wireRelayRow').style.display = d.relay_available ? 'list-item' : 'none';
-      document.getElementById('wireOledRow').style.display = d.oled_available ? 'list-item' : 'none';
-      document.getElementById('wireHeartbeatRow').style.display = d.heartbeat_available ? 'list-item' : 'none';
-      document.getElementById('noExternalHardware').style.display =
-        d.dht_available || d.pir_available || d.relay_available ||
-        d.oled_available || d.heartbeat_available ? 'none' : 'list-item';
+      renderDashboardConfig(d);
 
       document.getElementById('tempVal').textContent = d.temperature !== null ? d.temperature : '--';
       document.getElementById('humVal').textContent  = d.humidity    !== null ? d.humidity    : '--';
@@ -1097,8 +1288,8 @@ function renderRadarData(d) {
   var connection = document.getElementById('radarConnection');
   if (!d.supported) {
     connection.className = 'mqtt-bar mqtt-err';
-    connection.textContent = tr('Radarul UART este disponibil in profilul ESP32-S3.',
-                                'UART radar support is available in the ESP32-S3 profile.');
+    connection.textContent = tr('LD2410C este dezactivat. Activeaza-l in tabul Config HW.',
+                                'LD2410C is disabled. Enable it in the Config HW tab.');
   } else if (!d.connected && Number(d.received_bytes) === 0) {
     connection.className = 'mqtt-bar mqtt-err';
     connection.textContent = tr('LD2410C: niciun octet pe RX — verifica TX radar si GND.',
@@ -1113,6 +1304,10 @@ function renderRadarData(d) {
     connection.textContent = 'LD2410C: UART OK | RX GPIO' + d.rx_pin +
       ' | TX GPIO' + d.tx_pin + ' | ' + d.baud_rate + ' baud';
   }
+
+  document.getElementById('radarNoteRx').textContent = gpioLabel(d.rx_pin);
+  document.getElementById('radarNoteTx').textContent = gpioLabel(d.tx_pin);
+  document.getElementById('radarNoteBaud').textContent = d.baud_rate || '--';
 
   var presence = document.getElementById('radarPresence');
   var outAvailable = !!d.out_available;
@@ -2084,7 +2279,13 @@ function translateHardwareText(value) {
     .replace('scrierea in NVS a esuat', 'failed to write to NVS')
     .replace('SDA si SCL trebuie configurati impreuna sau dezactivati impreuna',
              'SDA and SCL must be configured or disabled together')
-    .replace('adresa OLED trebuie sa fie', 'OLED address must be');
+    .replace('adresa OLED trebuie sa fie', 'OLED address must be')
+    .replace('OLED SPI necesita SCK, MOSI, CS si DC (RST este optional)',
+             'OLED SPI requires SCK, MOSI, CS and DC (RST is optional)')
+    .replace('interfata OLED este invalida', 'invalid OLED interface')
+    .replace('modelul DHT trebuie sa fie DHT11 sau DHT22', 'DHT model must be DHT11 or DHT22')
+    .replace('LD2410C necesita pinul RX (TX radar -> RX ESP32)', 'LD2410C requires the RX pin (radar TX -> ESP32 RX)')
+    .replace('viteza UART LD2410C este invalida', 'invalid LD2410C UART speed');
 }
 
 function gpioLabel(pin) {
@@ -2093,15 +2294,14 @@ function gpioLabel(pin) {
 
 function selectedPinRoles() {
   var roles = {};
-  if (hardwareData && String(hardwareData.profile || '').indexOf('S3') >= 0) {
-    roles[18] = 'LD2410C RX';
-    roles[17] = 'LD2410C TX';
-  }
   var fields = [
     ['hwDht', 'DHT'], ['hwPir', 'PIR'], ['hwRelay', 'releu'],
     ['hwDigitalInput', 'intrare digitala'],
-    ['hwHeartbeat', 'heartbeat'], ['hwSda', 'I2C SDA'], ['hwScl', 'I2C SCL']
+    ['hwHeartbeat', 'heartbeat']
   ];
+  if (oledBusIsSpi()) fields = fields.concat(oledSpiFields);
+  else fields = fields.concat([['hwSda', 'I2C SDA'], ['hwScl', 'I2C SCL']]);
+  if (radarIsEnabled()) fields = fields.concat(radarFields);
   fields.forEach(function(field) {
     var element = document.getElementById(field[0]);
     var pin = element && element.options.length ? Number(element.value) : -1;
@@ -2194,10 +2394,174 @@ function renderBoardPinout() {
   layout.right.forEach(function(pin) { right.appendChild(createBoardPin(pin, 'right', pinInfo, roles)); });
 }
 
-function bindPinoutPreview() {
-  ['hwDht','hwPir','hwRelay','hwDigitalInput','hwHeartbeat','hwSda','hwScl'].forEach(function(id) {
-    document.getElementById(id).onchange = renderBoardPinout;
+var oledSpiFields = [
+  ['hwSpiSck', 'OLED SPI SCK'], ['hwSpiMosi', 'OLED SPI MOSI'],
+  ['hwOledCs', 'OLED CS'], ['hwOledDc', 'OLED DC'], ['hwOledRst', 'OLED RST']
+];
+
+function oledBusIsSpi() {
+  var bus = document.getElementById('hwOledBus');
+  return !!bus && bus.value === '1';
+}
+
+var radarFields = [['hwRadarRx', 'LD2410C RX'], ['hwRadarTx', 'LD2410C TX']];
+
+function radarIsEnabled() {
+  var el = document.getElementById('hwRadarEnabled');
+  return !!el && el.checked;
+}
+
+// Pini preferati pentru OLED SPI, pe tinta. Primul candidat liber este sugerat.
+var spiPinPreferences = {
+  'ESP32':    {hwSpiSck:[14,18], hwSpiMosi:[13,23], hwOledCs:[15,5],  hwOledDc:[27,25,33], hwOledRst:[26,25,33]},
+  'ESP32-S3': {hwSpiSck:[12],    hwSpiMosi:[11],    hwOledCs:[10],    hwOledDc:[13,16],    hwOledRst:[14,17]},
+  'ESP32-C3': {hwSpiSck:[6,4],   hwSpiMosi:[7,5],   hwOledCs:[10,1],  hwOledDc:[1,0],      hwOledRst:[0,2]},
+  'ESP32-C6': {hwSpiSck:[6,21],  hwSpiMosi:[7,22],  hwOledCs:[16,20], hwOledDc:[19,23],    hwOledRst:[20,21]}
+};
+// Pinii IO_MUX nativi ai controlerului SPI (cea mai buna integritate a semnalului).
+var spiNativePins = {
+  'ESP32':    {hwSpiSck:{14:'HSPI',18:'VSPI'}, hwSpiMosi:{13:'HSPI',23:'VSPI'}, hwOledCs:{15:'HSPI',5:'VSPI'}},
+  'ESP32-S3': {hwSpiSck:{12:'FSPI'}, hwSpiMosi:{11:'FSPI'}, hwOledCs:{10:'FSPI'}},
+  'ESP32-C3': {hwSpiSck:{6:'FSPI'},  hwSpiMosi:{7:'FSPI'},  hwOledCs:{10:'FSPI'}},
+  'ESP32-C6': {hwSpiSck:{6:'FSPI'},  hwSpiMosi:{7:'FSPI'},  hwOledCs:{16:'FSPI'}}
+};
+var spiSuggestions = {};
+
+function computeSpiSuggestions() {
+  spiSuggestions = {};
+  if (!hardwareData) return;
+  var target = hardwareData.target || '';
+  var prefs = spiPinPreferences[target] || {};
+  var info = {};
+  hardwareData.pins.forEach(function(p) { info[p.pin] = p; });
+
+  // Pinii ocupati de celelalte functii (fara campurile SPI, care se recalculeaza).
+  var used = {};
+  var roles = selectedPinRoles();
+  oledSpiFields.forEach(function(field) {
+    var pin = Number(document.getElementById(field[0]).value);
+    if (pin >= 0 && roles[pin] === field[1]) delete roles[pin];
   });
+  Object.keys(roles).forEach(function(pin) { used[pin] = true; });
+
+  function usable(pin, allowWarning) {
+    var p = info[pin];
+    return p && !p.reserved && p.output && !used[pin] && (allowWarning || !p.warning);
+  }
+  oledSpiFields.forEach(function(field) {
+    var id = field[0];
+    var candidates = (prefs[id] || []).filter(function(pin) { return usable(pin, true); });
+    var pin = candidates.length ? candidates[0] : -1;
+    if (pin < 0) {
+      for (var i = 0; i < hardwareData.pins.length && pin < 0; ++i)
+        if (usable(hardwareData.pins[i].pin, false)) pin = hardwareData.pins[i].pin;
+    }
+    if (pin >= 0) {
+      spiSuggestions[id] = pin;
+      used[pin] = true;
+    }
+  });
+}
+
+function spiNativeName(id, pin) {
+  var native = (spiNativePins[(hardwareData && hardwareData.target) || ''] || {})[id] || {};
+  return native[pin] || '';
+}
+
+// Reface etichetele dropdown-urilor SPI cu starea live a formularului.
+function updateSpiSuggestions() {
+  if (!hardwareData) return;
+  computeSpiSuggestions();
+  var info = {};
+  hardwareData.pins.forEach(function(p) { info[p.pin] = p; });
+  var roles = selectedPinRoles();
+  oledSpiFields.forEach(function(field) {
+    var id = field[0];
+    var select = document.getElementById(id);
+    var current = Number(select.value);
+    var suggested = spiSuggestions[id];
+    Array.prototype.forEach.call(select.options, function(option) {
+      var pin = Number(option.value);
+      if (pin < 0) return;
+      var p = info[pin] || {};
+      var label = 'GPIO' + pin;
+      var native = spiNativeName(id, pin);
+      if (native) label += ' (' + tr('SPI nativ ', 'native SPI ') + native + ')';
+      if (roles[pin] && pin !== current)
+        label += tr(' - ocupat: ', ' - assigned: ') + translateHardwareText(roles[pin]);
+      if (p.warning)
+        label += tr(' - ATENTIE: ', ' - WARNING: ') + translateHardwareText(p.warning);
+      if (pin === suggested) label = '\u2605 ' + label + tr(' - recomandat', ' - recommended');
+      option.textContent = label;
+    });
+    var hint = document.getElementById(id + 'Hint');
+    if (suggested === undefined) {
+      hint.textContent = tr('Nu mai exista pini liberi potriviti.', 'No suitable free pins left.');
+    } else if (current === suggested) {
+      hint.textContent = tr('\u2714 Pinul recomandat este selectat.', '\u2714 The recommended pin is selected.');
+    } else {
+      var native = spiNativeName(id, suggested);
+      hint.textContent = tr('Recomandat: ', 'Recommended: ') + 'GPIO' + suggested +
+        (native ? ' (' + tr('SPI nativ ', 'native SPI ') + native + ')' : '') +
+        (id === 'hwOledRst' ? tr(' sau Dezactivat, daca modulul are reset RC',
+                                 ' or Disabled, if the module has an RC reset') : '');
+    }
+  });
+}
+
+function applySpiSuggestions() {
+  computeSpiSuggestions();
+  oledSpiFields.forEach(function(field) {
+    var pin = spiSuggestions[field[0]];
+    if (pin !== undefined) document.getElementById(field[0]).value = String(pin);
+  });
+  updateSpiSuggestions();
+  renderBoardPinout();
+}
+
+function onHardwareFormChange() {
+  updateSpiSuggestions();
+  renderBoardPinout();
+}
+
+function updateOledBusFields() {
+  var spi = oledBusIsSpi();
+  document.querySelectorAll('.hw-spi').forEach(function(el) {
+    el.style.display = spi ? '' : 'none';
+  });
+  document.querySelectorAll('.hw-i2c').forEach(function(el) {
+    el.style.display = spi ? 'none' : '';
+  });
+}
+
+function updateRadarFields() {
+  var enabled = radarIsEnabled();
+  document.querySelectorAll('.hw-radar').forEach(function(el) {
+    el.style.display = enabled ? '' : 'none';
+  });
+}
+
+function updateRadarTabButton(enabled) {
+  var button = document.getElementById('radarTabButton');
+  button.style.display = enabled ? '' : 'none';
+  if (!enabled && button.classList.contains('active'))
+    showTab('monitor', document.querySelector('.tab-btn'));
+}
+
+function bindPinoutPreview() {
+  ['hwDht','hwPir','hwRelay','hwDigitalInput','hwHeartbeat','hwSda','hwScl',
+   'hwSpiSck','hwSpiMosi','hwOledCs','hwOledDc','hwOledRst',
+   'hwRadarRx','hwRadarTx'].forEach(function(id) {
+    document.getElementById(id).onchange = onHardwareFormChange;
+  });
+  document.getElementById('hwRadarEnabled').onchange = function() {
+    updateRadarFields();
+    onHardwareFormChange();
+  };
+  document.getElementById('hwOledBus').onchange = function() {
+    updateOledBusFields();
+    onHardwareFormChange();
+  };
 }
 
 function fillPinSelect(id, pins, value, needsOutput) {
@@ -2226,6 +2590,11 @@ function updateHardwareLabels(d) {
   document.getElementById('wireHeartbeat').textContent = gpioLabel(d.heartbeat_pin);
   document.getElementById('wireSda').textContent = gpioLabel(d.sda_pin);
   document.getElementById('wireScl').textContent = gpioLabel(d.scl_pin);
+  document.getElementById('wireSpiSck').textContent = gpioLabel(d.spi_sck_pin);
+  document.getElementById('wireSpiMosi').textContent = gpioLabel(d.spi_mosi_pin);
+  document.getElementById('wireOledCs').textContent = gpioLabel(d.oled_cs_pin);
+  document.getElementById('wireOledDc').textContent = gpioLabel(d.oled_dc_pin);
+  document.getElementById('wireOledRst').textContent = gpioLabel(d.oled_rst_pin);
 }
 
 function loadHardwareCfg() {
@@ -2244,6 +2613,20 @@ function loadHardwareCfg() {
       fillPinSelect('hwHeartbeat', d.pins, d.heartbeat_pin, true);
       fillPinSelect('hwSda', d.pins, d.sda_pin, true);
       fillPinSelect('hwScl', d.pins, d.scl_pin, true);
+      fillPinSelect('hwSpiSck', d.pins, d.spi_sck_pin, true);
+      fillPinSelect('hwSpiMosi', d.pins, d.spi_mosi_pin, true);
+      fillPinSelect('hwOledCs', d.pins, d.oled_cs_pin, true);
+      fillPinSelect('hwOledDc', d.pins, d.oled_dc_pin, true);
+      fillPinSelect('hwOledRst', d.pins, d.oled_rst_pin, true);
+      document.getElementById('hwOledBus').value = String(d.oled_bus || 0);
+      updateOledBusFields();
+      fillPinSelect('hwRadarRx', d.pins, d.radar_rx_pin, false);
+      fillPinSelect('hwRadarTx', d.pins, d.radar_tx_pin, true);
+      document.getElementById('hwRadarEnabled').checked = !!d.radar_enabled;
+      document.getElementById('hwRadarBaud').value = String(d.radar_baud || 256000);
+      document.getElementById('hwDhtModel').value = String(d.dht_model || 11);
+      updateRadarFields();
+      updateRadarTabButton(!!d.radar_enabled);
       document.getElementById('hwRelayLow').checked = !!d.relay_active_low;
       document.getElementById('hwDigitalInputLow').checked =
         !!d.digital_input_active_low;
@@ -2252,6 +2635,7 @@ function loadHardwareCfg() {
       document.getElementById('hwOledAddress').value = String(d.oled_address);
       updateHardwareLabels(d);
       bindPinoutPreview();
+      updateSpiSuggestions();
       renderBoardPinout();
 
       var grid = document.getElementById('gpioGrid');
@@ -2290,7 +2674,18 @@ function saveHardware() {
     + '&relay_active_low=' + (document.getElementById('hwRelayLow').checked ? '1' : '0')
     + '&digital_input_active_low=' + (document.getElementById('hwDigitalInputLow').checked ? '1' : '0')
     + '&digital_input_mode=' + encodeURIComponent(document.getElementById('hwDigitalInputMode').value)
-    + '&oled_address=' + encodeURIComponent(document.getElementById('hwOledAddress').value);
+    + '&oled_address=' + encodeURIComponent(document.getElementById('hwOledAddress').value)
+    + '&oled_bus=' + encodeURIComponent(document.getElementById('hwOledBus').value)
+    + '&spi_sck_pin=' + encodeURIComponent(document.getElementById('hwSpiSck').value)
+    + '&spi_mosi_pin=' + encodeURIComponent(document.getElementById('hwSpiMosi').value)
+    + '&oled_cs_pin=' + encodeURIComponent(document.getElementById('hwOledCs').value)
+    + '&oled_dc_pin=' + encodeURIComponent(document.getElementById('hwOledDc').value)
+    + '&oled_rst_pin=' + encodeURIComponent(document.getElementById('hwOledRst').value)
+    + '&dht_model=' + encodeURIComponent(document.getElementById('hwDhtModel').value)
+    + '&radar_enabled=' + (radarIsEnabled() ? '1' : '0')
+    + '&radar_rx_pin=' + encodeURIComponent(document.getElementById('hwRadarRx').value)
+    + '&radar_tx_pin=' + encodeURIComponent(document.getElementById('hwRadarTx').value)
+    + '&radar_baud=' + encodeURIComponent(document.getElementById('hwRadarBaud').value);
 
   showHwMsg(tr('Se valideaza si se salveaza...', 'Validating and saving...'), 'info');
   fetch('/api/hardware_config', {

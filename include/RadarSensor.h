@@ -23,7 +23,8 @@ struct RadarSnapshot {
   bool baudScanning;
 };
 
-void radarSensorBegin();
+// Porneste UART-ul doar daca radarul este activat in configuratie.
+void radarSensorBegin(bool enabled, int8_t rxPin, int8_t txPin, uint32_t baudRate);
 void radarSensorPoll();
 RadarSnapshot radarSensorSnapshot();
 

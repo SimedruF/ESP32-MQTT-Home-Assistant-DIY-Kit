@@ -1,0 +1,285 @@
+<!--
+  Fragment HTML pregătit pentru editorul WordPress (modul Code editor / Custom HTML).
+  Încarcă fotografia proiectului în Biblioteca Media și înlocuiește valoarea
+  IMAGINE_WORDPRESS_URL din atributul src al imaginii de mai jos.
+-->
+
+<article class="ld2410c-esp32s3-article">
+  <header>
+    <h1>Detector de prezență cu LD2410C, ESP32-S3 N16R8 și Home Assistant prin MQTT</h1>
+
+    <p><strong>Un senzor PIR observă în principal mișcarea. Radarul HLK-LD2410C poate detecta atât o persoană care se mișcă, cât și una care stă aproape nemișcată.</strong> În acest proiect îl conectăm la o placă ESP32-S3 N16R8, citim datele prin UART și le publicăm prin MQTT în Home Assistant.</p>
+
+    <p>Exemplul folosește proiectul open-source <a href="https://github.com/SimedruF/ESP32-MQTT-Home-Assistant-DIY-Kit" target="_blank" rel="noopener noreferrer">ESP32 MQTT Home Assistant DIY Kit</a>. Firmware-ul include o interfață web de configurare, vizualizarea radarului, biblioteca MyLD2410 și MQTT Auto-Discovery pentru Home Assistant.</p>
+  </header>
+
+  <figure class="wp-block-image size-full">
+    <!-- Înlocuiește IMAGINE_WORDPRESS_URL cu URL-ul primit după încărcarea fotografiei atașate în WordPress. -->
+    <img src="IMAGINE_WORDPRESS_URL" alt="Placă ESP32-S3 N16R8 folosită pentru conectarea senzorului radar HLK-LD2410C" width="1171" height="790" loading="eager" decoding="async">
+    <figcaption>Placa ESP32-S3 N16R8 folosită în proiect. Firele senzorului LD2410C sunt conectate la alimentare, UART și ieșirea digitală OUT.</figcaption>
+  </figure>
+
+  <div style="padding:20px; margin:24px 0; border:1px solid #d7e3f4; border-radius:10px; background:#f4f8ff;">
+    <h2 style="margin-top:0;">Componentele folosite</h2>
+    <p>Poți comanda componentele direct din magazinul Automatic House:</p>
+    <p>
+      <a href="https://mag.automatic-house.ro/ro/senzori-i-module/175-senzor-radar-prezenta-umana-hlk-ld2410c-cu-pini-lipiti.html" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:10px 16px; margin:4px 8px 4px 0; border-radius:6px; background:#1769aa; color:#fff; text-decoration:none;"><strong>Cumpără senzorul HLK-LD2410C</strong></a>
+      <a href="https://mag.automatic-house.ro/ro/placi-de-dezvoltare/29-esp32-s3-wifi-bluetooth-compatible-ble-50-mesh-development-board-n16r8.html" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:10px 16px; margin:4px 0; border-radius:6px; background:#1769aa; color:#fff; text-decoration:none;"><strong>Cumpără placa ESP32-S3 N16R8</strong></a>
+    </p>
+    <p><small>Mai sunt necesare fire Dupont și o sursă USB de 5 V de calitate.</small></p>
+  </div>
+
+  <h2>Ce este și cum funcționează LD2410C?</h2>
+
+  <p>HLK-LD2410C este un senzor radar de prezență umană în banda de 24 GHz. Modulul emite unde radio de putere mică și analizează reflexiile lor. Schimbările produse de deplasarea corpului sau de mișcări foarte fine îi permit să diferențieze, în datele raportate, între:</p>
+
+  <ul>
+    <li><strong>țintă în mișcare</strong>;</li>
+    <li><strong>țintă staționară</strong>;</li>
+    <li><strong>prezență detectată</strong> — una dintre situațiile de mai sus;</li>
+    <li><strong>fără țintă</strong>.</li>
+  </ul>
+
+  <p>Senzorul oferă două moduri utile de citire:</p>
+
+  <ol>
+    <li><strong>OUT</strong> este o ieșire digitală simplă: activă când este detectată prezența. În proiect este citită pe GPIO5.</li>
+    <li><strong>UART</strong> transmite informații detaliate: prezență, tipul țintei, distanța estimată și energia semnalului. Comunicarea folosește 256000 baud, 8 biți, fără paritate și un bit de stop (8N1).</li>
+  </ol>
+
+  <p><strong>Important:</strong> LD2410C raportează distanța față de senzor, dar nu transmite unghiul sau poziția stânga/dreapta. De aceea, reprezentarea circulară din interfața web arată distanța pe o axă centrală, nu poziția reală a persoanei în cameră.</p>
+
+  <h2>De ce ESP32-S3 N16R8?</h2>
+
+  <p>ESP32-S3 oferă Wi-Fi, mai multe interfețe hardware UART și suficientă putere de procesare pentru citirea radarului, interfața web și comunicația MQTT. Sufixul <strong>N16R8</strong> indică varianta cu <strong>16 MB Flash</strong> și <strong>8 MB PSRAM</strong>. Memoria suplimentară este utilă pentru pagini web mai complexe, buffere și extinderea ulterioară a proiectului.</p>
+
+  <pre><code class="lang-clike line-numbers">Persoană
+   ↓
+LD2410C ── UART / OUT ──&gt; ESP32-S3 ── Wi-Fi / MQTT ──&gt; broker MQTT ──&gt; Home Assistant</code></pre>
+
+  <h2>Schema de conectare</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Pin LD2410C</th>
+        <th>Conectare ESP32-S3 N16R8</th>
+        <th>Rol</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>VCC</td>
+        <td>5 V</td>
+        <td>Alimentarea senzorului</td>
+      </tr>
+      <tr>
+        <td>GND</td>
+        <td>GND</td>
+        <td>Masă comună obligatorie</td>
+      </tr>
+      <tr>
+        <td>TX</td>
+        <td>GPIO18 (RX ESP32)</td>
+        <td>Date de la radar către ESP32</td>
+      </tr>
+      <tr>
+        <td>RX</td>
+        <td>GPIO17 (TX ESP32)</td>
+        <td>Comenzi de la ESP32 către radar</td>
+      </tr>
+      <tr>
+        <td>OUT</td>
+        <td>GPIO5</td>
+        <td>Semnal digital de prezență</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div style="padding:16px 18px; margin:22px 0; border-left:5px solid #d97706; background:#fff7e6;">
+    <p><strong>Atenție la alimentare:</strong> LD2410C trebuie alimentat de la un pad care furnizează efectiv 5 V. Măsoară tensiunea înainte de test. În montajul nostru, senzorul a început să transmită corect după mutarea alimentării pe un alt pad de 5 V al plăcii. Toate modulele trebuie să aibă GND comun.</p>
+    <p><strong>Nu conecta niciodată 5 V direct la un GPIO ESP32-S3.</strong> GPIO-urile ESP32-S3 folosesc logică de 3,3 V și nu sunt tolerate la 5 V. Firele UART se încrucișează: TX-ul radarului merge la RX-ul ESP32, iar RX-ul radarului la TX-ul ESP32.</p>
+  </div>
+
+  <h2>Pregătirea proiectului în PlatformIO</h2>
+
+  <p>Codul complet, interfața web și configurarea Home Assistant sunt disponibile în repository:</p>
+
+  <p><a href="https://github.com/SimedruF/ESP32-MQTT-Home-Assistant-DIY-Kit" target="_blank" rel="noopener noreferrer"><strong>github.com/SimedruF/ESP32-MQTT-Home-Assistant-DIY-Kit</strong></a></p>
+
+  <p>Clonează proiectul și deschide directorul în Visual Studio Code cu extensia PlatformIO:</p>
+
+  <pre><code class="lang-clike line-numbers">git clone https://github.com/SimedruF/ESP32-MQTT-Home-Assistant-DIY-Kit.git
+cd "ESP32-MQTT-Home-Assistant-DIY-Kit"
+pio run -e esp32-s3-n16r8 -t upload</code></pre>
+
+  <p>Profilul N16R8 din <code class="lang-clike line-numbers">platformio.ini</code> include biblioteca <a href="https://github.com/iavorvel/MyLD2410" target="_blank" rel="noopener noreferrer">MyLD2410</a>, fixată la versiunea folosită și testată de proiect:</p>
+
+  <pre><code class="lang-clike line-numbers">[env:esp32-s3-n16r8]
+board = esp32-s3-devkitc1-n16r8
+lib_deps =
+    https://github.com/iavorvel/MyLD2410.git#1.2.8</code></pre>
+
+  <h2>Citirea radarului cu MyLD2410</h2>
+
+  <p>Exemplul următor arată doar ideea de bază. Implementarea completă, inclusiv monitorizarea conexiunii și numărarea octeților UART, se află în fișierul <code class="lang-clike line-numbers">src/RadarSensor.cpp</code> din repository.</p>
+
+  <pre><code class="lang-clike line-numbers">#include &lt;HardwareSerial.h&gt;
+#include &lt;MyLD2410.h&gt;
+
+constexpr int RADAR_RX = 18; // TX LD2410C -&gt; RX ESP32
+constexpr int RADAR_TX = 17; // RX LD2410C &lt;- TX ESP32
+
+HardwareSerial radarSerial(1);
+MyLD2410 radar(radarSerial, false);
+
+void setup() {
+  radarSerial.begin(256000, SERIAL_8N1, RADAR_RX, RADAR_TX);
+  radar.begin();
+}
+
+void loop() {
+  if (radar.check() == MyLD2410::DATA) {
+    bool prezenta = radar.presenceDetected();
+    bool miscare = radar.movingTargetDetected();
+    bool stationar = radar.stationaryTargetDetected();
+    int distantaCm = radar.detectedDistance();
+  }
+}</code></pre>
+
+  <p>Funcția <code class="lang-clike line-numbers">radar.check()</code> trebuie apelată frecvent. Când este primit un cadru valid, biblioteca oferă direct starea prezenței, distanțele și nivelurile de energie.</p>
+
+  <h2>Configurarea Wi-Fi și MQTT din browser</h2>
+
+  <ol>
+    <li>După instalarea firmware-ului, conectează telefonul sau laptopul la rețeaua <code class="lang-clike line-numbers">ESP32_HAKit</code>.</li>
+    <li>Dacă setările implicite nu au fost modificate, parola este <code class="lang-clike line-numbers">12345678</code>.</li>
+    <li>Deschide <code class="lang-clike line-numbers">http://192.168.4.1</code>, apoi configurează rețeaua Wi-Fi de 2,4 GHz.</li>
+    <li>După conectare, deschide <code class="lang-clike line-numbers">http://esp32-ha-kit.local</code> sau adresa IP afișată în monitorul serial/router.</li>
+    <li>În fila <strong>MQTT</strong>, introdu adresa IP a brokerului, portul <code class="lang-clike line-numbers">1883</code>, utilizatorul, parola și numărul maxim de încercări de conectare.</li>
+  </ol>
+
+  <p><strong>Adresa brokerului este adresa sistemului pe care rulează brokerul MQTT</strong> — de regulă serverul Home Assistant cu add-on-ul Mosquitto — și nu adresa plăcii ESP32. De exemplu, dacă Home Assistant se află la <code class="lang-clike line-numbers">192.168.1.100</code>, aceea este valoarea introdusă în câmpul Broker IP.</p>
+
+  <h2>Ce publică ESP32 prin MQTT?</h2>
+
+  <p>Topic-ul de stare implicit este <code class="lang-clike line-numbers">esp32kit/state</code>. Un mesaj JSON arată astfel:</p>
+
+  <pre><code class="lang-clike line-numbers">{
+  "radar_connected": true,
+  "radar_presence": true,
+  "radar_moving": true,
+  "radar_stationary": false,
+  "radar_detection_distance_cm": 34,
+  "radar_moving_distance_cm": 39,
+  "radar_stationary_distance_cm": 0,
+  "radar_moving_energy": 100,
+  "radar_stationary_energy": 0
+}</code></pre>
+
+  <p>Publicarea propriu-zisă este simplă; proiectul construiește obiectul JSON cu toate valorile și îl trimite folosind clientul MQTT:</p>
+
+  <pre><code class="lang-clike line-numbers">mqttClient.publish("esp32kit/state", jsonPayload.c_str());</code></pre>
+
+  <p>Ieșirea fizică <strong>OUT</strong> conectată la GPIO5 poate fi folosită separat ca intrare digitală rapidă. Datele UART rămân sursa informațiilor detaliate despre țintele în mișcare și staționare.</p>
+
+  <h2>Adăugarea automată în Home Assistant</h2>
+
+  <p>Mai întâi instalează și pornește un broker MQTT, de exemplu add-on-ul Mosquitto Broker, apoi adaugă integrarea MQTT din <strong>Setări → Dispozitive și servicii</strong>. Firmware-ul folosește MQTT Discovery, astfel încât publică mesaje de configurare pe topic-uri de forma:</p>
+
+  <pre><code class="lang-clike line-numbers">homeassistant/binary_sensor/esp32kit/radar_presence/config
+homeassistant/sensor/esp32kit/radar_distance/config</code></pre>
+
+  <p>Un exemplu redus de configurare pentru prezență este:</p>
+
+  <pre><code class="lang-clike line-numbers">{
+  "name": "Prezenta radar",
+  "device_class": "occupancy",
+  "state_topic": "esp32kit/state",
+  "value_template": "{{ 'ON' if value_json.radar_presence else 'OFF' }}",
+  "payload_on": "ON",
+  "payload_off": "OFF",
+  "unique_id": "esp32kit_radar_presence"
+}</code></pre>
+
+  <p>Transformarea explicită în <code class="lang-clike line-numbers">ON</code>/<code class="lang-clike line-numbers">OFF</code> este importantă: valorile JSON sunt booleene (<code class="lang-clike line-numbers">true</code>/<code class="lang-clike line-numbers">false</code>), iar senzorul binar Home Assistant trebuie să primească exact valorile definite prin <code class="lang-clike line-numbers">payload_on</code> și <code class="lang-clike line-numbers">payload_off</code>. Astfel evităm starea <em>Necunoscut</em>.</p>
+
+  <p>După conectarea ESP32 la broker, dispozitivul <strong>ESP32 HA Kit</strong> ar trebui să apară automat cu entități pentru:</p>
+
+  <ul>
+    <li>conectarea radarului;</li>
+    <li>prezență;</li>
+    <li>țintă în mișcare;</li>
+    <li>țintă staționară;</li>
+    <li>distanța totală detectată;</li>
+    <li>distanța și energia țintei în mișcare;</li>
+    <li>distanța și energia țintei staționare.</li>
+  </ul>
+
+  <h2>Test rapid și depanare</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Simptom</th>
+        <th>Ce trebuie verificat</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>OUT detectează, dar UART nu primește nimic</td>
+        <td>Verifică 5 V cu multimetrul, GND comun, firele TX/RX încrucișate și viteza de 256000 baud.</td>
+      </tr>
+      <tr>
+        <td>Există octeți, dar nu există cadre valide</td>
+        <td>Verifică alimentarea stabilă, contactele și dacă senzorul mai folosește viteza UART implicită.</td>
+      </tr>
+      <tr>
+        <td>MQTT rămâne deconectat</td>
+        <td>Verifică IP-ul brokerului, portul, utilizatorul, parola și faptul că ESP32 și Home Assistant sunt în aceeași rețea.</td>
+      </tr>
+      <tr>
+        <td>Entitatea apare „Necunoscut”</td>
+        <td>Verifică mesajele din <code class="lang-clike line-numbers">esp32kit/state</code> și potrivirea dintre șablonul ON/OFF și valorile JSON.</td>
+      </tr>
+      <tr>
+        <td>Dispozitivul nu apare în Home Assistant</td>
+        <td>Activează MQTT Discovery, verifică autentificarea și repornește ESP32 după pornirea brokerului.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>Pentru verificare manuală poți asculta topic-ul cu un client MQTT:</p>
+
+  <pre><code class="lang-clike line-numbers">mosquitto_sub -h 192.168.1.100 -p 1883 \
+  -u NUME_UTILIZATOR -P PAROLA \
+  -t "esp32kit/#" -v</code></pre>
+
+  <h2>Concluzie</h2>
+
+  <p>Combinația LD2410C și ESP32-S3 N16R8 este potrivită pentru automatizări în care simpla detectare a mișcării nu este suficientă: iluminat care rămâne pornit cât timp cineva este în cameră, monitorizarea ocupării unui birou sau scenarii Home Assistant bazate pe prezență. Ieșirea OUT oferă un răspuns simplu, iar UART furnizează datele detaliate publicate prin MQTT.</p>
+
+  <div style="padding:20px; margin:24px 0; border-radius:10px; background:#eef8f1;">
+    <h3 style="margin-top:0;">Construiește propriul senzor de prezență</h3>
+    <p>
+      <a href="https://mag.automatic-house.ro/ro/senzori-i-module/175-senzor-radar-prezenta-umana-hlk-ld2410c-cu-pini-lipiti.html" target="_blank" rel="noopener noreferrer"><strong>Comandă HLK-LD2410C</strong></a> și
+      <a href="https://mag.automatic-house.ro/ro/placi-de-dezvoltare/29-esp32-s3-wifi-bluetooth-compatible-ble-50-mesh-development-board-n16r8.html" target="_blank" rel="noopener noreferrer"><strong>ESP32-S3 N16R8</strong></a> din magazinul Automatic House, apoi descarcă firmware-ul din
+      <a href="https://github.com/SimedruF/ESP32-MQTT-Home-Assistant-DIY-Kit" target="_blank" rel="noopener noreferrer"><strong>repository-ul proiectului</strong></a>.
+    </p>
+  </div>
+
+  <h2>Referințe și documentație</h2>
+
+  <ol>
+    <li><a href="https://www.hlktech.net/index.php?id=1154" target="_blank" rel="noopener noreferrer">Hi-Link — documentația oficială HLK-LD2410C</a></li>
+    <li><a href="https://github.com/iavorvel/MyLD2410" target="_blank" rel="noopener noreferrer">MyLD2410 — biblioteca Arduino pentru LD2410B/LD2410C</a></li>
+    <li><a href="https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf" target="_blank" rel="noopener noreferrer">Espressif — ESP32-S3-WROOM-1/WROOM-1U Datasheet</a></li>
+    <li><a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/" target="_blank" rel="noopener noreferrer">Espressif — Arduino Core pentru ESP32</a></li>
+    <li><a href="https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/index.html" target="_blank" rel="noopener noreferrer">Espressif — ghidul plăcii ESP32-S3-DevKitC-1</a></li>
+    <li><a href="https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery" target="_blank" rel="noopener noreferrer">Home Assistant — MQTT Discovery</a></li>
+    <li><a href="https://mosquitto.org/documentation/" target="_blank" rel="noopener noreferrer">Eclipse Mosquitto — documentația brokerului MQTT</a></li>
+    <li><a href="https://github.com/SimedruF/ESP32-MQTT-Home-Assistant-DIY-Kit" target="_blank" rel="noopener noreferrer">Automatic House Systems — ESP32 MQTT Home Assistant DIY Kit</a></li>
+  </ol>
+
+  <p><small>Notă: legăturile către magazin au rol comercial. Verifică întotdeauna schema exactă și marcajele plăcii înainte de alimentare.</small></p>
+</article>

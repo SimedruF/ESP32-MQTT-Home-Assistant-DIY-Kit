@@ -48,17 +48,26 @@ String jsonEscape(const String& value)
 
 const char* assignedRole(const HardwareConfig& config, int pin)
 {
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-  if (pin == 18) return "LD2410C RX";
-  if (pin == 17) return "LD2410C TX";
-#endif
+  if (config.radarEnabled) {
+    if (config.radarRxPin == pin) return "LD2410C RX";
+    if (config.radarTxPin == pin) return "LD2410C TX";
+  }
   if (config.dhtPin == pin) return "DHT";
   if (config.pirPin == pin) return "PIR";
   if (config.relayPin == pin) return "relay";
   if (config.digitalInputPin == pin) return "intrare digitala";
   if (config.heartbeatPin == pin) return "heartbeat";
-  if (config.sdaPin == pin) return "I2C SDA";
-  if (config.sclPin == pin) return "I2C SCL";
+  if (config.oledBus == OLED_BUS_I2C) {
+    if (config.sdaPin == pin) return "I2C SDA";
+    if (config.sclPin == pin) return "I2C SCL";
+  }
+  if (config.oledBus == OLED_BUS_SPI) {
+    if (config.spiSckPin == pin) return "OLED SPI SCK";
+    if (config.spiMosiPin == pin) return "OLED SPI MOSI";
+    if (config.oledCsPin == pin) return "OLED CS";
+    if (config.oledDcPin == pin) return "OLED DC";
+    if (config.oledRstPin == pin) return "OLED RST";
+  }
   return "";
 }
 
@@ -84,7 +93,8 @@ const char* buildProfileName()
   return DEVICE_PROFILE_NAME;
 }
 
-HardwareConfig HardwareConfigStore::defaults() const
+namespace {
+HardwareConfig baseDefaults()
 {
 #if defined(BOARD_LILYGO_T_ZIGBEE)
   return {4, 5, 6, PIN_DISABLED, 7, 8, 1, true, true,
@@ -105,6 +115,33 @@ HardwareConfig HardwareConfigStore::defaults() const
   return {4, 32, 23, PIN_DISABLED, 18, 21, 22, true, true,
           DIGITAL_INPUT_PULLUP, 0x3C};
 #endif
+}
+}  // namespace
+
+HardwareConfig HardwareConfigStore::defaults() const
+{
+  HardwareConfig config = baseDefaults();
+  config.oledBus = OLED_BUS_I2C;
+  config.spiSckPin = PIN_DISABLED;
+  config.spiMosiPin = PIN_DISABLED;
+  config.oledCsPin = PIN_DISABLED;
+  config.oledDcPin = PIN_DISABLED;
+  config.oledRstPin = PIN_DISABLED;
+  config.dhtModel = DHT_MODEL_11;
+  // Radarul este dezactivat implicit; pinii sunt doar sugestii pentru UI.
+  config.radarEnabled = false;
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  config.radarRxPin = 18;
+  config.radarTxPin = 17;
+#elif defined(CONFIG_IDF_TARGET_ESP32)
+  config.radarRxPin = 16;
+  config.radarTxPin = 17;
+#else
+  config.radarRxPin = PIN_DISABLED;
+  config.radarTxPin = PIN_DISABLED;
+#endif
+  config.radarBaud = RADAR_DEFAULT_BAUD;
+  return config;
 }
 
 HardwareConfig HardwareConfigStore::load()
@@ -129,18 +166,17 @@ HardwareConfig HardwareConfigStore::load()
   config.digitalInputMode =
     _preferences.getUChar("din_mode", config.digitalInputMode);
   config.oledAddress = _preferences.getUChar("oled_addr", config.oledAddress);
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-  if (config.heartbeatPin == 18)
-  {
-    const bool gpio15InUse = config.dhtPin == 15 || config.pirPin == 15 ||
-      config.relayPin == 15 || config.digitalInputPin == 15 ||
-      config.sdaPin == 15 || config.sclPin == 15;
-    config.heartbeatPin = gpio15InUse ? PIN_DISABLED : 15;
-    _preferences.putChar("heart", config.heartbeatPin);
-    serialLog.printf("[HW] GPIO18 rezervat pentru LD2410C; heartbeat mutat la %s\n",
-                     config.heartbeatPin == PIN_DISABLED ? "dezactivat" : "GPIO15");
-  }
-#endif
+  config.oledBus = _preferences.getUChar("oled_bus", config.oledBus);
+  config.spiSckPin = _preferences.getChar("spi_sck", config.spiSckPin);
+  config.spiMosiPin = _preferences.getChar("spi_mosi", config.spiMosiPin);
+  config.oledCsPin = _preferences.getChar("oled_cs", config.oledCsPin);
+  config.oledDcPin = _preferences.getChar("oled_dc", config.oledDcPin);
+  config.oledRstPin = _preferences.getChar("oled_rst", config.oledRstPin);
+  config.dhtModel = _preferences.getUChar("dht_model", config.dhtModel);
+  config.radarEnabled = _preferences.getBool("radar_en", config.radarEnabled);
+  config.radarRxPin = _preferences.getChar("radar_rx", config.radarRxPin);
+  config.radarTxPin = _preferences.getChar("radar_tx", config.radarTxPin);
+  config.radarBaud = _preferences.getULong("radar_baud", config.radarBaud);
   _preferences.end();
 
   String error;
@@ -170,6 +206,17 @@ bool HardwareConfigStore::save(const HardwareConfig& config)
   ok &= _preferences.putBool("din_low", config.digitalInputActiveLow) > 0;
   ok &= _preferences.putUChar("din_mode", config.digitalInputMode) > 0;
   ok &= _preferences.putUChar("oled_addr", config.oledAddress) > 0;
+  ok &= _preferences.putUChar("oled_bus", config.oledBus) > 0;
+  ok &= _preferences.putChar("spi_sck", config.spiSckPin) > 0;
+  ok &= _preferences.putChar("spi_mosi", config.spiMosiPin) > 0;
+  ok &= _preferences.putChar("oled_cs", config.oledCsPin) > 0;
+  ok &= _preferences.putChar("oled_dc", config.oledDcPin) > 0;
+  ok &= _preferences.putChar("oled_rst", config.oledRstPin) > 0;
+  ok &= _preferences.putUChar("dht_model", config.dhtModel) > 0;
+  ok &= _preferences.putBool("radar_en", config.radarEnabled) > 0;
+  ok &= _preferences.putChar("radar_rx", config.radarRxPin) > 0;
+  ok &= _preferences.putChar("radar_tx", config.radarTxPin) > 0;
+  ok &= _preferences.putULong("radar_baud", config.radarBaud) > 0;
   _preferences.end();
   return ok;
 }
@@ -192,7 +239,7 @@ bool isReservedPin(int pin)
 #elif defined(BOARD_ESP32_C6_SUPERMINI)
   return pin == 12 || pin == 13 || (pin >= 24 && pin <= 30);
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)
-  return pin == 17 || pin == 18 || (pin >= 26 && pin <= 34);
+  return pin >= 26 && pin <= 34;
 #elif defined(CONFIG_IDF_TARGET_ESP32C6)
   return pin == 14 || (pin >= 24 && pin <= 30);
 #elif defined(CONFIG_IDF_TARGET_ESP32C3)
@@ -220,8 +267,6 @@ const char* pinRestriction(int pin)
   if (pin == 12 || pin == 13) return "rezervat pentru USB Serial/JTAG";
   if (pin >= 24 && pin <= 30) return "rezervat pentru memoria flash";
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)
-  if (pin == 18) return "UART RX pentru LD2410C";
-  if (pin == 17) return "UART TX pentru LD2410C";
   if (pin >= 26 && pin <= 32) return "rezervat pentru memoria flash";
   if (pin == 33 || pin == 34) return "neexpus pe ESP32-S3-DevKitC-1";
 #elif defined(CONFIG_IDF_TARGET_ESP32C6)
@@ -269,19 +314,72 @@ const char* pinWarning(int pin)
   return "";
 }
 
+bool isValidRadarBaud(uint32_t baud)
+{
+  switch (baud) {
+    case 9600: case 19200: case 38400: case 57600:
+    case 115200: case 230400: case 256000: case 460800:
+      return true;
+    default:
+      return false;
+  }
+}
+
 bool validateHardwareConfig(const HardwareConfig& config, String& error)
 {
+  // Magistrala I2C este folosita doar de OLED: pinii I2C conteaza doar in
+  // modul I2C, iar pinii SPI doar in modul SPI. Valorile celeilalte magistrale
+  // sunt pastrate pentru UI, dar nu ocupa GPIO.
+  const bool spi = config.oledBus == OLED_BUS_SPI;
   const PinRole roles[] = {
     {"DHT", config.dhtPin, true},
     {"PIR", config.pirPin, false},
     {"releu", config.relayPin, true},
     {"intrare digitala", config.digitalInputPin, false},
     {"heartbeat", config.heartbeatPin, true},
-    {"I2C SDA", config.sdaPin, true},
-    {"I2C SCL", config.sclPin, true},
+    {"I2C SDA", spi ? PIN_DISABLED : config.sdaPin, true},
+    {"I2C SCL", spi ? PIN_DISABLED : config.sclPin, true},
+    {"OLED SPI SCK", spi ? config.spiSckPin : PIN_DISABLED, true},
+    {"OLED SPI MOSI", spi ? config.spiMosiPin : PIN_DISABLED, true},
+    {"OLED CS", spi ? config.oledCsPin : PIN_DISABLED, true},
+    {"OLED DC", spi ? config.oledDcPin : PIN_DISABLED, true},
+    {"OLED RST", spi ? config.oledRstPin : PIN_DISABLED, true},
+    {"LD2410C RX", config.radarEnabled ? config.radarRxPin : PIN_DISABLED, false},
+    {"LD2410C TX", config.radarEnabled ? config.radarTxPin : PIN_DISABLED, true},
   };
 
-  if (isAssigned(config.sdaPin) != isAssigned(config.sclPin)) {
+  if (config.dhtModel != DHT_MODEL_11 && config.dhtModel != DHT_MODEL_22) {
+    error = F("modelul DHT trebuie sa fie DHT11 sau DHT22");
+    return false;
+  }
+  if (config.radarEnabled) {
+    if (!isAssigned(config.radarRxPin)) {
+      error = F("LD2410C necesita pinul RX (TX radar -> RX ESP32)");
+      return false;
+    }
+    if (!isValidRadarBaud(config.radarBaud)) {
+      error = F("viteza UART LD2410C este invalida");
+      return false;
+    }
+  }
+
+  if (config.oledBus > OLED_BUS_SPI) {
+    error = F("interfata OLED este invalida");
+    return false;
+  }
+  if (spi) {
+    const bool anySpi = isAssigned(config.spiSckPin) || isAssigned(config.spiMosiPin) ||
+                        isAssigned(config.oledCsPin) || isAssigned(config.oledDcPin) ||
+                        isAssigned(config.oledRstPin);
+    const bool requiredSpi = isAssigned(config.spiSckPin) && isAssigned(config.spiMosiPin) &&
+                             isAssigned(config.oledCsPin) && isAssigned(config.oledDcPin);
+    if (anySpi && !requiredSpi) {
+      error = F("OLED SPI necesita SCK, MOSI, CS si DC (RST este optional)");
+      return false;
+    }
+  }
+
+  if (!spi && isAssigned(config.sdaPin) != isAssigned(config.sclPin)) {
     error = F("SDA si SCL trebuie configurati impreuna sau dezactivati impreuna");
     return false;
   }
@@ -329,7 +427,7 @@ bool validateHardwareConfig(const HardwareConfig& config, String& error)
 String hardwareConfigToJson(const HardwareConfig& config)
 {
   String json;
-  json.reserve(320);
+  json.reserve(640);
   json = F("{\"target\":\"");
   json += jsonEscape(targetName());
   json += F("\",\"profile\":\"");
@@ -358,6 +456,28 @@ String hardwareConfigToJson(const HardwareConfig& config)
   json += config.digitalInputMode;
   json += F(",\"oled_address\":");
   json += config.oledAddress;
+  json += F(",\"oled_bus\":");
+  json += config.oledBus;
+  json += F(",\"spi_sck_pin\":");
+  json += config.spiSckPin;
+  json += F(",\"spi_mosi_pin\":");
+  json += config.spiMosiPin;
+  json += F(",\"oled_cs_pin\":");
+  json += config.oledCsPin;
+  json += F(",\"oled_dc_pin\":");
+  json += config.oledDcPin;
+  json += F(",\"oled_rst_pin\":");
+  json += config.oledRstPin;
+  json += F(",\"dht_model\":");
+  json += config.dhtModel;
+  json += F(",\"radar_enabled\":");
+  json += config.radarEnabled ? F("true") : F("false");
+  json += F(",\"radar_rx_pin\":");
+  json += config.radarRxPin;
+  json += F(",\"radar_tx_pin\":");
+  json += config.radarTxPin;
+  json += F(",\"radar_baud\":");
+  json += config.radarBaud;
   json += '}';
   return json;
 }
